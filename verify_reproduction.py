@@ -28,8 +28,10 @@ def verify(reference_dir, rerun_dir, holdout=None, seed=None):
             raise ValueError(f"{prefix}: no reference rows for the selected run")
 
         rerun = pd.read_csv(rerun_dir / result_file)
-        reference = reference.set_index(keys, verify_integrity=True).sort_index()
-        rerun = rerun.set_index(keys, verify_integrity=True).sort_index()
+        reference = reference.set_index(keys).sort_index()
+        rerun = rerun.set_index(keys).sort_index()
+        if not reference.index.is_unique or not rerun.index.is_unique:
+            raise ValueError(f"{prefix}: duplicate model, holdout and seed combination")
         # Run time depends on the host. All settings, outcomes and counts matter.
         pd.testing.assert_frame_equal(
             reference.drop(columns="runtime_seconds"),

@@ -23,8 +23,17 @@ TRAIN_PER_DAY = 10_000
 MIN_ATTACK_COUNT = 50
 
 
+def benign_rates_by_day(days, scores, threshold):
+    """Count benign alerts at the already frozen threshold for each capture day."""
+    flags = pd.DataFrame({"day": days, "flagged": scores > threshold})
+    counts = flags.groupby("day", sort=False)["flagged"].agg(
+        n_benign="size", n_false_positives="sum", fpr="mean"
+    )
+    return counts.reset_index().to_dict("records")
+
+
 def run_fold(metadata, matrix, partitions, attack_type, seeds, jobs,
-             model_name="IsolationForest"):
+             model_name="IsolationForest", daily_rates=None):
     """Reuse the fold's preprocessing for each seed and yield per-run metrics."""
     benign = metadata["attack_type"].eq(BENIGN).to_numpy()
     attack_types = metadata["attack_type"].to_numpy()
@@ -74,6 +83,14 @@ def run_fold(metadata, matrix, partitions, attack_type, seeds, jobs,
             model_name, attack_type, seed, threshold,
             test_scores[:len(benign_test)], test_scores[len(benign_test):],
         )
+        if daily_rates is not None:
+            for name, mask, scores in (
+                ("validation", validation & benign, validation_scores),
+                ("test", test & benign, test_scores[:len(benign_test)]),
+            ):
+                for record in benign_rates_by_day(day[mask], scores, threshold):
+                    daily_rates.append({"model": model_name, "heldout_type": attack_type,
+                                        "seed": seed, "partition": name, **record})
         yield row | {
             "n_benign_train": len(train_rows),
             "n_benign_model_train": len(model_rows),
@@ -94,6 +111,8 @@ def main(model_name="IsolationForest"):
     parser.add_argument("--data-dir", type=Path, default=RAW_DIR)
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "results")
     parser.add_argument("--split-dir", type=Path, default=REPO_ROOT / "splits" / "iforest")
+    parser.add_argument("--benign-by-day", action="store_true",
+                        help="Also write validation and test false alarms by capture day.")
     args = parser.parse_args()
     seeds = list(dict.fromkeys(args.seed or (42, 43, 44)))
     if args.jobs < 1 or min(seeds) < 0 or max(seeds) >= 2**32:
@@ -111,6 +130,7 @@ def main(model_name="IsolationForest"):
     args.output_dir.mkdir(parents=True, exist_ok=True)
     args.split_dir.mkdir(parents=True, exist_ok=True)
     results = []
+    daily_rates = [] if args.benign_by_day else None
     for attack_type in holdouts:
         partitions = holdout_partitions(metadata, base, fingerprints, attack_type)
         slug = re.sub(r"[^a-z0-9]+", "-", attack_type.lower()).strip("-")
@@ -124,13 +144,16 @@ def main(model_name="IsolationForest"):
             partitions = stored
         else:
             save_manifest(partitions, manifest_path)
-        for row in run_fold(metadata, matrix, partitions, attack_type, seeds, args.jobs, model_name):
+        for row in run_fold(metadata, matrix, partitions, attack_type, seeds, args.jobs,
+                            model_name, daily_rates):
             results.append(row)
             print(f"{attack_type}, seed {row['seed']}: "
                   f"recall={row['detection_rate']:.2%}, test FPR={row['fpr']:.2%}", flush=True)
 
     runs = pd.DataFrame(results)
     prefix = "random_forest" if model_name == "RandomForest" else "iforest"
+    if daily_rates is not None:
+        pd.DataFrame(daily_rates).to_csv(args.output_dir / f"{prefix}_benign_by_day.csv", index=False)
     runs.to_csv(args.output_dir / f"{prefix}_results.csv", index=False)
     summarize(runs, min_attack_count=MIN_ATTACK_COUNT).to_csv(
         args.output_dir / f"{prefix}_summary.csv", index=False

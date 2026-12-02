@@ -1,0 +1,11 @@
+model,heldout_type,seed,partition,day,n_benign,n_false_positives,fpr
+RandomForest,Bot,42,validation,Monday,66677,19,0.00028495583184606386
+RandomForest,Bot,42,validation,Tuesday,59485,194,0.0032613263848028915
+RandomForest,Bot,42,validation,Wednesday,58937,37,0.0006277889950285898
+RandomForest,Bot,42,validation,Thursday,25430,1327,0.052182461659457335
+RandomForest,Bot,42,validation,Friday,53789,978,0.01818215620294112
+RandomForest,Bot,42,test,Monday,74229,29,0.0003906828867423783
+RandomForest,Bot,42,test,Tuesday,62962,41,0.0006511864299101045
+RandomForest,Bot,42,test,Wednesday,63792,50,0.0007837973413594181
+RandomForest,Bot,42,test,Thursday,71300,11110,0.15582047685834502
+RandomForest,Bot,42,test,Friday,58233,719,0.012346951041505676

@@ -59,3 +59,9 @@ limit how broadly the results generalize.
 [Paired results by attack type](../results/forest_comparison.csv) ·
 [Recall figure](../results/forest_recall.png) ·
 [Random Forest per-run results](../results/random_forest_results.csv)
+
+## Where the Bot pilot's false alarms occurred
+
+With Bot withheld and seed 42, Random Forest flagged 2,555 of 264,318 benign validation flows (0.97%) and 11,949 of 330,516 benign test flows (3.62%) at the same frozen threshold of 0.29. Thursday accounted for 11,110 of the test false alarms (93.0%). Its within-day FPR rose from 1,327/25,430 (5.22%) on validation to 11,110/71,300 (15.58%) on test. Thursday also contributed a larger fraction of the benign test rows than of the benign validation rows. This localizes the increase for one fold and seed. Its cause and whether the same pattern holds for other folds remain open.
+
+The [five-day counts](../results/random_forest_bot_seed42_benign_by_day.csv) use the dataset's supplied benign labels. To reproduce them, add `--benign-by-day` to the README's Random Forest Bot pilot command. The additional CSV is named `random_forest_benign_by_day.csv` in the selected output directory. It is calculated after threshold selection, using the same scores as the aggregate run.
