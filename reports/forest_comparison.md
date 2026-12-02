@@ -65,3 +65,16 @@ limit how broadly the results generalize.
 With Bot withheld and seed 42, Random Forest flagged 2,555 of 264,318 benign validation flows (0.97%) and 11,949 of 330,516 benign test flows (3.62%) at the same frozen threshold of 0.29. Thursday accounted for 11,110 of the test false alarms (93.0%). Its within-day FPR rose from 1,327/25,430 (5.22%) on validation to 11,110/71,300 (15.58%) on test. Thursday also contributed a larger fraction of the benign test rows than of the benign validation rows. This localizes the increase for one fold and seed. Its cause and whether the same pattern holds for other folds remain open.
 
 The [five-day counts](../results/random_forest_bot_seed42_benign_by_day.csv) use the dataset's supplied benign labels. To reproduce them, add `--benign-by-day` to the README's Random Forest Bot pilot command. The additional CSV is named `random_forest_benign_by_day.csv` in the selected output directory. It is calculated after threshold selection, using the same scores as the aggregate run.
+
+## Scan-like Thursday flows labelled benign
+
+The [data audit](data_audit.md) lists 71,154 Thursday flows labelled benign in which host 192.168.10.8 contacts 11 internal hosts on more than 1,000 distinct destination ports each. Of these, 15,039 are in the benign test set and 5,547 are in validation. `python scan_sensitivity.py` refits all 78 runs, keeps each frozen threshold, and counts the false alarms inside and outside this group. Every total matched the published run.
+
+| Model | Scan-like test flows flagged (of 15,039) | Test FPR on the other 315,477 benign flows | Runs within 1% on those flows |
+|---|---:|---:|---:|
+| Isolation Forest | 0 | 0.90% to 1.01% | 38/39 |
+| Random Forest | 2,787 to 11,499 | 0.25% to 0.92% | 39/39 |
+
+Across the 39 Random Forest runs, 376,903 of 433,313 benign test false alarms (87.0%) were scan-like flows. This is a check made after the test results were known. Labels, splits and thresholds are unchanged, the flows were not relabelled, and the thresholds were calibrated with scan-like flows present in validation. The table under Results remains the primary result.
+
+[Counts for every run](../results/thursday_scan_sensitivity.csv)

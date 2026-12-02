@@ -1,0 +1,321 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath}
+% IEEEtran expects Times. These are the Times-compatible fonts for XeTeX (tectonic).
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Ligatures=TeX]
+\setmonofont{texgyrecursor}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Scale=0.9]
+\setmathfont{texgyretermes-math.otf}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[hyphens]{url}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{Detecting Unseen Network Attacks Using Anomaly Detection}
+
+\author{\IEEEauthorblockN{Fergus, Ronit, Arryan, Nicholas and William}
+\IEEEauthorblockA{CS3346A Introduction to Artificial Intelligence, Fall 2026, Group 31\\
+Department of Computer Science, Western University, London, Canada}}
+
+\maketitle
+
+\begin{abstract}
+Can a detector fitted only on normal network traffic recognize an attack type it has never seen? We compared Isolation Forest with a supervised Random Forest on the corrected CICIDS2017 flow data. Each of 13 attack types was withheld in turn. Both models scored the same test rows, using a threshold set to allow at most 1\% false positives on benign validation traffic. Across three seeds, Isolation Forest detected an average of 26.77\% of held-out flows per type and stayed within the 1\% cap on benign test traffic in all 39 runs. Random Forest reached 49.53\% and exceeded the cap in all 39 runs. The advantage we proposed for Isolation Forest did not appear. A follow-up check changes how that last result should be read. In every run, most Random Forest false alarms (87\% overall) fell on one group of Thursday flows that the dataset labels benign but that behave like a port scan. On the remaining benign test flows, Random Forest stayed within the cap in all 39 runs.
+\end{abstract}
+
+\begin{IEEEkeywords}
+anomaly detection, intrusion detection, Isolation Forest, Random Forest, CICIDS2017
+\end{IEEEkeywords}
+
+\section{Introduction}
+A network analyst has to decide which traffic to investigate. A classifier can recognize many familiar attacks and still miss a type that was absent from its training data. False alarms matter just as much, because every benign flow that is flagged adds to the review queue. Our question was whether a model of normal traffic detects a withheld attack type better than a classifier trained on other attacks, when both are held to the same false-alarm budget.
+
+The unit of analysis is one recorded network flow. Each flow receives an attack score computed from numeric summaries such as duration, packet lengths and packet rates. The experiment tests generalization within one five-day capture. It does not measure detection of whole incidents or the behaviour of a live monitoring system.
+
+Our proposal made two predictions that can be checked separately. The first was that fitting on benign traffic alone would let an anomaly detector flag a wider range of held-out attack types. The second was that a threshold chosen for a 1\% false-alarm budget on validation traffic would keep to that budget on later benign traffic. Higher recall only counts as success if both models stay within the budget on the test set. Because both models score exactly the same rows, we can see which part of that criterion fails.
+
+This report makes three contributions. It gives a leave-one-attack-type-out comparison of the two forests with identical features, splits and threshold rule. It reports the false-alarm rate actually observed on test traffic next to every recall figure. It also traces most of the Random Forest false alarms to one group of flows that the dataset labels as benign.
+
+Section~II reviews related work. Section~III describes the data, the split and the models. Section~IV reports the results. Section~V discusses what the evidence supports and where it stops, and Section~VI concludes.
+
+\section{Related Work}
+\subsection{The two forests}
+Breiman's Random Forest trains many decision trees on bootstrap samples and considers a random subset of features at each split \cite{breiman2001}. As a supervised model it can only recognize a withheld attack type when that type behaves like something labelled malicious during training. Isolation Forest, introduced by Liu, Ting and Zhou, builds trees from random features and random split points \cite{liu2008}. A flow that is separated from the rest in few splits receives a high anomaly score. It needs no attack labels, and for the same reason it can flag unusual benign traffic and can miss an attack whose measurements look ordinary. Chandola, Banerjee and Kumar survey this family of methods and note that the definition of normal behaviour is the hard part in most application areas \cite{chandola2009}. We used the scikit-learn implementations of both models \cite{pedregosa2011}.
+
+\subsection{Anomaly detection for network intrusion}
+Sommer and Paxson argue that network intrusion detection is a harder setting for anomaly detection than most, because legitimate traffic is highly variable and each false alarm costs analyst time \cite{sommer2010}. Axelsson shows that when attacks are rare, the false-alarm rate limits how useful a detector can be, since even a small rate produces far more false alerts than true ones \cite{axelsson2000}. These two papers are the reason we fix a false-alarm budget first and report recall only at that budget.
+
+Arp et al.\ list common mistakes in machine-learning security studies, including data snooping, where information from the test set leaks into training or tuning, and evaluation that hides the base rate of errors \cite{arp2022}. Three of our design choices respond directly to that list. We withhold an entire attack label from training and tuning. We document the one place where test rows influence which training rows remain. We report absolute false-alarm counts after the threshold is frozen.
+
+\subsection{The CICIDS2017 dataset and its corrections}
+Sharafaldin, Lashkari and Ghorbani created CICIDS2017 by recording five days of traffic on a test network while running scheduled attacks \cite{sharafaldin2018, cic2017}. Engelen, Rimmer and Joosen later found errors in how the flows were constructed and labelled, and published a corrected release \cite{engelen2021}. Follow-up work found that such errors are common in this dataset and its successor and that they change measured detection performance \cite{liu2022, lanvin2022}. We used the corrected release for every experiment. Section~IV-E shows that label questions still affect our result.
+
+\section{Methods}
+\subsection{Data}
+The five corrected CSV files contain 2,100,814 flows, of which 1,657,693 are labelled benign. The primary analysis excludes 9,144 flows marked as attempted attacks and 158,469 other DoS Hulk flows. The authors of the corrected release caution that the Hulk simulation is unsuitable as a malicious class for flow-based detection \cite{engelen2021}. This leaves 275,508 eligible attack flows in 13 types. We kept the benign labels as supplied.
+
+The number and mix of flows differ by weekday, as Table~\ref{tab:days} shows. Monday has only benign flows. Friday has 255,012 attack flows that are not marked as attempted, including the two largest eligible types. Thursday has only 222 such flows among 362,368 rows. A single rate pooled over all days can therefore hide one day with a high error rate.
+
+\begin{table}[t]
+\caption{Flows by Capture Day Before the Primary Exclusions}
+\label{tab:days}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Day & All flows & Benign & Attempted \\
+\midrule
+Monday & 371,749 & 371,749 & 0 \\
+Tuesday & 322,003 & 315,031 & 19 \\
+Wednesday & 496,779 & 319,216 & 5,773 \\
+Thursday & 362,368 & 360,264 & 1,882 \\
+Friday & 547,915 & 291,433 & 1,470 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Preprocessing}
+We removed flow identifiers, addresses, ports, protocol, timestamps and labels from the model inputs. We also dropped three packet-length averages that repeat other columns. The remaining 73 features, in a fixed order, describe how a flow behaved without naming a host or service. Both pipelines convert the inputs to 32-bit floats. Infinite values, and negative values in six duration, rate and inter-arrival fields, are treated as missing. Missing entries are filled with the median of that feature among eligible benign training flows.
+
+The data audit found 793 rows with at least one missing or infinite feature. All 793 had an infinite packet rate. The minimum inter-arrival time was negative for 2,922 flows. Deleting these rows could change the mix of types or days, so the imputer keeps every eligible flow and uses only training data to replace the invalid entries.
+
+\subsection{Repeated measurements}
+Whether two rows count as copies depends on which columns are compared. Only 3,143 rows were extra copies when all 84 original columns were kept. On the 76 original numeric features, 386,718 rows (18.41\% of all flows) were extra copies, including vectors that recur on different days. On Friday, 32.40\% of rows were extra copies within the day. A random row-level split would put identical measurements on both sides of the evaluation.
+
+In the same audit, 710 feature vectors carried more than one label, covering 94,377 flows. A fitted model gives two rows with identical inputs the same score, so no model can separate those flows. These audit figures use the 76 original features. Our split uses the 73 cleaned features, so they describe the data and are not the number of rows removed from training.
+
+\subsection{Holding out an attack type}
+Within each day and label, we sorted eligible rows by start time and assigned about 60\% to training, 20\% to validation and 20\% to testing. Rows with the same timestamp in the same group stayed together. For each fold we then moved every eligible row of one attack type into the test set. A fingerprint of the 73 cleaned features, computed before imputation, identified vectors that appeared in more than one partition. Test rows had first priority and validation rows second, so matching rows were removed from validation and training. Copies within a partition were kept. This preserves the test set exactly. Its cost is that the reserved test vectors decide which training rows remain.
+
+In the Bot fold, for example, all 738 Bot flows go to the test set whatever their timestamps. Recall in that fold is the share of those 738 flows that score above the frozen threshold. The other attack types supply training rows for Random Forest and validation examples for both models. Both forests score the same 330,516 benign test flows, so their false-alarm counts can be compared directly.
+
+\subsection{Models and model selection}
+Both models received the same seeded sample of up to 10,000 benign training flows per day. Isolation Forest fitted 100 trees on this sample alone. Its three candidate settings for per-tree sample size and feature fraction were (256, 1.00), (1,024, 1.00) and (1,024, 0.75). Its score was the negative of scikit-learn's \texttt{score\_samples} output. Random Forest added all eligible training rows from the known attack types. It used 100 trees, at most 12,000 bootstrap rows per tree, class weights balanced within each bootstrap sample, and a maximum depth of 12, 20 or unlimited. Its score was the predicted probability of the attack class.
+
+For each model we ranked the three candidates by mean recall across the known attack types in validation, at the 1\% threshold. Each candidate used up to 20,000 benign validation rows to set its threshold and up to 2,000 rows per known type to measure recall. Ties went to the first candidate. The selected model was then recalibrated on all eligible benign validation rows.
+
+Each fold kept 901,528 or 901,529 eligible benign training flows after duplicate removal. The imputer used this full pool, while the trees used the 50,000-row sample. Random Forest also trained on between 13,453 and 70,526 known attack rows, depending on which type was withheld. The three seeds (42, 43 and 44) change the model fitting and the sampling. The splits do not change with the seed.
+
+\subsection{Threshold and success criterion}
+With $n$ benign validation scores, we allowed $k = \lfloor 0.01\,n \rfloor$ false positives and set the threshold to the $(n-k)$th smallest score. Only scores strictly above the threshold were flagged, so ties can only lower the achieved rate. The threshold was frozen before any test row was scored.
+
+Test recall is the number of held-out flows flagged divided by all held-out flows of that type. The test false-positive rate (FPR) is the number of benign test flows flagged divided by all benign test flows. We averaged recall equally across the 13 types within each seed, and then across seeds. We call this macro recall. The success criterion, fixed before the runs, required higher macro recall for Isolation Forest and a benign test FPR of at most 1\% in every run of both models.
+
+\section{Experimental Results}
+\subsection{Overall comparison}
+Both models met the 1\% target on validation traffic in every run. Each run scored the same 330,516 benign test flows, so a 1\% cap allows at most 3,305 false alarms. Isolation Forest produced between 2,841 and 3,192 per run. Random Forest produced between 5,289 and 12,702. Table~\ref{tab:models} summarizes the comparison. Random Forest's macro recall was 22.76 percentage points higher, and it raised more false alarms than Isolation Forest in every paired run. The success criterion was not met.
+
+\begin{table}[t]
+\caption{Detection and False Alarms by Model}
+\label{tab:models}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrr}
+\toprule
+Model & \shortstack[r]{Macro\\recall} & \shortstack[r]{Range over\\seeds (\%)} & \shortstack[r]{Test FPR\\range (\%)} & \shortstack[r]{Runs\\$\le$1\%} \\
+\midrule
+Isolation Forest & 26.77\% & 21.91 to 31.87 & 0.86 to 0.97 & 39/39 \\
+Random Forest & 49.53\% & 40.64 to 56.03 & 1.60 to 3.84 & 0/39 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Recall by held-out type}
+Table~\ref{tab:types} and Fig.~\ref{fig:recall} give the result for each type. Random Forest had higher mean recall on nine types. Isolation Forest led on three, two of which have fewer than 50 test flows, and the models tied on one. Both missed all 3,973 FTP-Patator flows at every seed. Random Forest detected 99.84\% of DDoS flows on average, while Isolation Forest detected 0.02\%. Heartbleed went the other way. Isolation Forest detected all 11 flows and Random Forest detected none, at every seed.
+
+\begin{table}[t]
+\caption{Mean Recall Across the Three Seeds}
+\label{tab:types}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}
+\toprule
+Held-out type & Flows & IF (\%) & RF (\%) & IF $-$ RF \\
+\midrule
+Bot & 738 & 4.92 & 0.00 & $+$4.92 \\
+DDoS & 95,123 & 0.02 & 99.84 & $-$99.82 \\
+DoS GoldenEye & 7,567 & 14.38 & 71.70 & $-$57.32 \\
+DoS Slowhttptest & 1,742 & 50.00 & 87.70 & $-$37.70 \\
+DoS slowloris & 4,001 & 50.60 & 81.68 & $-$31.08 \\
+FTP-Patator & 3,973 & 0.00 & 0.00 & 0.00 \\
+Heartbleed* & 11 & 100.00 & 0.00 & $+$100.00 \\
+Infiltration* & 32 & 47.92 & 45.83 & $+$2.08 \\
+PortScan & 159,151 & 0.00 & 88.21 & $-$88.21 \\
+SSH-Patator & 2,980 & 0.02 & 0.60 & $-$0.58 \\
+Web: Brute Force & 151 & 15.89 & 47.90 & $-$32.01 \\
+Web: SQL Injection* & 12 & 0.00 & 38.89 & $-$38.89 \\
+Web: XSS* & 27 & 64.20 & 81.48 & $-$17.28 \\
+\bottomrule
+\multicolumn{5}{p{0.92\columnwidth}}{\footnotesize IF is Isolation Forest and RF is Random Forest. The last column is in percentage points and was computed before rounding. An asterisk marks a type with fewer than 50 test flows.}
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{../results/forest_recall.png}
+\caption{Mean held-out recall for each attack type. Bars span the lowest and highest value across the three seeds. The split is the same for every seed, so the bars show variation from model fitting and sampling only.}
+\label{fig:recall}
+\end{figure*}
+
+The slow denial-of-service types were closer. Across seeds, Isolation Forest detected between 30.31\% and 72.62\% of Slowhttptest flows and between 29.07\% and 68.98\% of slowloris flows. Random Forest detected between 72.85\% and 99.66\% and between 69.68\% and 92.15\%. For both types the lowest Random Forest seed was still above the highest Isolation Forest seed.
+
+For Infiltration, the mean difference of 2.08 percentage points hides a wide spread. Isolation Forest detected 14 to 16 of the 32 flows at each seed. Random Forest detected between 0 and 29. Neither model can be said to recognize Infiltration reliably. For the XSS web attack, Random Forest detected 22 of the 27 flows at every seed. Equal counts do not prove that the same 22 flows were flagged each time.
+
+\subsection{Model selection and seed variation}
+The smallest Isolation Forest setting (256 rows per tree, all features) was selected in 9 of 39 fits. The 1,024-row settings won the other 30, of which 22 used 75\% of the features. Random Forest selected depth 12 in 34 fits and depth 20 in five, and never the unlimited depth. These choices reflect performance on the known types in validation. They say nothing about which setting would have been best for the withheld type.
+
+The Bot fold at seed 42 shows the gap between the two. All three Random Forest depths scored 99.98\% macro recall on the known validation types, and the selected model then detected none of the 738 Bot flows. The best Isolation Forest candidate scored only 31.07\% on the known types and detected 21 Bot flows.
+
+\begin{table}[t]
+\caption{Macro Recall and Total Held-Out Detections by Seed}
+\label{tab:seeds}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Seed & IF macro & RF macro & IF count & RF count \\
+\midrule
+42 & 21.91\% & 56.03\% & 2,488 & 254,546 \\
+43 & 31.87\% & 40.64\% & 5,002 & 219,522 \\
+44 & 26.51\% & 51.91\% & 4,834 & 263,089 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:seeds} gives the per-seed results. Each count adds the detections from the 13 separate held-out models at one seed, out of 275,508 eligible attack flows. PortScan and DDoS supply 254,274 of those flows (92.29\%), which is why counting flows makes Random Forest look much stronger than counting types does.
+
+\subsection{Where the false alarms occurred}
+To see why Random Forest broke the budget, we counted its false alarms by capture day for the Bot fold at seed 42. At a threshold of 0.29 it flagged 2,555 of 264,318 benign validation flows (0.97\%) and 11,949 of 330,516 benign test flows (3.62\%). Table~\ref{tab:bot} shows that Thursday accounts for 11,110 of the test false alarms (93.0\%). On Thursday alone, the rate rose from 5.22\% in validation to 15.58\% in test.
+
+\begin{table}[t]
+\caption{Random Forest Benign Flags by Day, Bot Fold, Seed 42}
+\label{tab:bot}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Day & \shortstack[r]{Validation\\flags} & \shortstack[r]{Validation\\FPR} & \shortstack[r]{Test\\flags} & \shortstack[r]{Test\\FPR} \\
+\midrule
+Monday & 19 & 0.03\% & 29 & 0.04\% \\
+Tuesday & 194 & 0.33\% & 41 & 0.07\% \\
+Wednesday & 37 & 0.06\% & 50 & 0.08\% \\
+Thursday & 1,327 & 5.22\% & 11,110 & 15.58\% \\
+Friday & 978 & 1.82\% & 719 & 1.23\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two things changed between validation and test. Thursday's share of the benign flows rose from 9.62\% to 21.57\%, and its own error rate rose as well. If each day had kept its validation error rate under the test mix of days, the pooled rate would have been 1.53\%, not the 3.62\% observed. The change in mix therefore explains only part of the increase. Without Thursday, the rate fell from 0.51\% in validation to 0.32\% in test.
+
+\subsection{Scan-like flows labelled benign}
+The data audit, which we ran before fitting any model, had already listed an unusual group of Thursday flows. Host 192.168.10.8 contacts 11 internal hosts on more than 1,000 distinct destination ports each, mostly within about one hour. These 71,154 flows are labelled benign. The same host is the victim machine in the dataset's Infiltration scenario that afternoon \cite{cic2017}, and Lanvin et al.\ report attack traffic in this dataset that was run but not labelled \cite{lanvin2022}. Because they occur late on Thursday, 15,039 of them fall in the benign test set and 5,547 in validation.
+
+We refitted all 78 runs, kept each frozen threshold, and counted the false alarms inside and outside this group. Labels, splits and thresholds were unchanged, and every total matched the published run. Table~\ref{tab:scan} gives the result. Across the 39 Random Forest runs, 376,903 of 433,313 benign test false alarms (87.0\%) were scan-like flows. On the other 315,477 benign test flows, its FPR was between 0.25\% and 0.92\%, within the cap in every run. Isolation Forest flagged none of the scan-like flows in any run. Its FPR on the other flows was between 0.90\% and 1.01\%, and one run (PortScan, seed 43) was slightly above the cap.
+
+\begin{table}[t]
+\caption{Benign Test False Alarms Inside and Outside the Scan-Like Group}
+\label{tab:scan}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrr}
+\toprule
+Model & \shortstack[r]{Scan-like flows\\flagged (of 15,039)} & \shortstack[r]{FPR on other\\flows (\%)} & \shortstack[r]{Runs\\$\le$1\%} \\
+\midrule
+Isolation Forest & 0 & 0.90 to 1.01 & 38/39 \\
+Random Forest & 2,787 to 11,499 & 0.25 to 0.92 & 39/39 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+When PortScan was among the known attacks, Random Forest flagged about 11,000 of the 15,039 scan-like test flows in most runs. When PortScan itself was withheld, it still flagged between 2,787 and 3,022. So the model that had learned what a port scan looks like raised alarms on unlabelled traffic that looks like one, and the dataset counts each of those alarms as an error.
+
+This check has limits. It was made after the test results were known, although the group of flows was identified beforehand. We did not relabel anything, and we cannot confirm from flow records alone that the traffic was malicious. The thresholds were also set with scan-like flows present in validation, where Random Forest flagged between 459 and 1,604 of them, so a full rerun without these flows would choose different thresholds. Table~\ref{tab:models} remains the primary result.
+
+\section{Discussion}
+\subsection{What the averaging unit changes}
+Macro recall gives Heartbleed's 11 flows the same weight as PortScan's 159,151. If only the nine types with at least 50 test flows are kept, Isolation Forest's macro recall falls to 15.09\% and Random Forest's rises to 53.07\%. Counting flows shifts the picture further. Across seeds, Isolation Forest averaged 4,108 detections out of 275,508 held-out flows (1.49\%) and Random Forest averaged 245,719 (89.19\%). These flow-weighted figures combine 13 different fitted models, so they describe the capture and are not the recall of any single classifier. We keep macro recall over all 13 types as the primary measure because the question is about unseen types, and each type should count once.
+
+\subsection{What repeated flows can and cannot explain}
+Every attack type occurs on a single capture day. Related types can remain in training, and the time blocks of different labels can overlap. Sorting by time and removing exact copies across partitions still leaves room for near-copies and for behaviour that is specific to this capture.
+
+PortScan accounts for much of the repetition in the audit. Of its 159,151 flows, 157,854 belong to repeated groups on the 76 audit features, and 76,372 share a feature vector with a benign flow. DDoS and FTP-Patator have no repeated groups at that resolution. High PortScan recall may therefore owe something to repeated measurements, but the failure of both models on FTP-Patator cannot be explained by exact copies.
+
+\subsection{How much the small types can tell us}
+One Heartbleed detection changes recall for that type by 9.09 percentage points, and one SQL injection detection changes it by 8.33. The three seeds reuse the same flows, so averaging over seeds adds no new examples of either type. The ranges in Fig.~\ref{fig:recall} show how model fitting changed the result on these particular flows and nothing more.
+
+\subsection{What the false-alarm budget means in practice}
+For every 10,000 benign test flows, the observed rates correspond to about 86 to 97 alerts from Isolation Forest and 160 to 384 from Random Forest. The lowest Random Forest count still exceeds the budget by 1,984 flags, while the highest Isolation Forest count is only 113 flags below it. These are counts of flows. A monitoring system would group flows into incidents, and the share of alerts worth acting on depends on how common attacks are \cite{axelsson2000}. We measured neither.
+
+\subsection{Limitations}
+The comparison rests on one five-day capture from one network. A threshold that holds on later traffic from the same week may not hold in another week. Holding out single types is also a mild test for the supervised model, since close relatives of the withheld type often stay in training. Two of the three eligible denial-of-service tools are always known when the third is withheld. Finally, model selection used known attack labels for both models, so Isolation Forest was not tuned without labels even though it was fitted without them.
+
+\section{Conclusions}
+Under the criterion we set in advance, the hypothesis failed. Isolation Forest kept benign test alarms under the 1\% budget in every run, but it detected fewer held-out attacks on average than Random Forest (26.77\% against 49.53\% macro recall). It led clearly only on Heartbleed, which has 11 flows. Random Forest generalized well to held-out types that resemble known attacks, such as DDoS and the slow denial-of-service tools, and failed, as Isolation Forest did, on FTP-Patator, SSH-Patator and Bot.
+
+Random Forest exceeded the false-alarm budget in every run, but 87\% of those alarms fell on scan-like Thursday flows that are labelled benign. Outside that group it stayed within the budget in all 39 runs. We therefore do not read its false-alarm rate as evidence that a supervised model cannot hold a budget. We read it as evidence that the measured rate depends on label quality, even in the corrected release.
+
+The main lesson for us was that a single pooled false-alarm rate hid the most important fact in the experiment. Counting errors by day, and then by source, turned an unexplained failure into a specific question about 15,039 flows.
+
+Several extensions follow from these results. Holding out whole attack families would be a stricter test of the supervised model. Calibrating on several independent days and testing on a separate capture would show whether a false-alarm budget carries over in time. Recall at a matched test FPR would allow a direct ranking, but the matched threshold would have to be chosen on data other than the test set. The comparison with the original CICIDS2017 release that we listed as optional in the proposal was not run. Because the correction changed how flows are built as well as their labels, such a comparison would mix the two effects.
+
+\appendices
+\section{Reproducing the Experiment}
+The runs used Python 3.12.13 on macOS 26.5.1 (arm64) with NumPy 2.5.5, pandas 3.1.1 and scikit-learn 1.9.1. All versions are pinned in \texttt{requirements.txt}. The corrected five-day archive comes from the WTMC 2021 release \cite{engelen2021}. Its SHA-256 hash and those of the five CSV files are listed in \texttt{data/MANIFEST.md}. The CSV files go in \texttt{data/raw/wtmc2021/}. From the root of the submitted code:
+
+{\footnotesize
+\begin{verbatim}
+uv venv --python 3.12 .venv
+source .venv/bin/activate
+uv pip install -r requirements.txt
+python -m src.load_data
+python -m pytest -q
+out=results/replication
+split=splits/replication
+python run_iforest.py --output-dir $out \
+    --split-dir $split
+python run_random_forest.py \
+    --output-dir $out --split-dir $split
+python compare_forests.py --results-dir $out
+python verify_reproduction.py --rerun-dir $out
+python scan_sensitivity.py
+\end{verbatim}
+}
+
+The two runners evaluate all 13 types at seeds 42, 43 and 44 and each writes a 39-row CSV with thresholds, selected settings, counts and rates. The comparison command builds Table~\ref{tab:types} and Fig.~\ref{fig:recall}. The verifier checks each rerun against the published reference, including the ordered feature names, selected settings and counts. In a fresh checkout, all 78 runs and all 13 split manifests matched the reference, and all 66 tests passed. The last command refits every run to produce Table~\ref{tab:scan} and stops with an error if any false-alarm total differs from the published runs.
+
+For a quick check, the README gives the commands for the Bot fold at seed 42. On the 738 Bot flows, Isolation Forest should detect 21 and Random Forest none. On the 330,516 benign test flows they should raise 2,841 and 11,949 false alarms.
+
+\section{Contributions and AI Use}
+The group divided the work as recorded in its proposal.
+
+\textit{Fergus} coordinated the project and the reproducibility work with Ronit, and contributed to data preparation, feature selection, analysis, visualization and report writing.
+
+\textit{Ronit} shared project coordination and reproducibility, and contributed to data preparation, feature selection, analysis, visualization and report writing.
+
+\textit{Arryan} contributed to preprocessing and feature selection, trained and evaluated the Random Forest baseline with William, and contributed to analysis, visualization and report writing.
+
+\textit{Nicholas} contributed to cleaning and feature selection, coordinated the baseline and evaluation plan, and worked with William on Isolation Forest fitting and tuning.
+
+\textit{William} worked with Nicholas on Isolation Forest and with Arryan on Random Forest training and evaluation, and coordinated the midpoint evidence.
+
+The project used generative AI tools, as the course permits for project coding. Claude Code and OpenAI Codex assisted with environment setup, the data audit, the split and metric code, both model implementations, the tests and the experiment documentation. The same tools drafted and revised the text of this report, checked its figures against the per-run result files, ran the reproduction check and prepared the IEEE layout. Every number in the report can be recomputed from the result files in the submitted code. The file \texttt{AI\_USE\_LOG.md} lists each use by date, with the files affected and what was verified.
+
+\clearpage
+\begin{thebibliography}{00}
+\bibitem{breiman2001} L. Breiman, ``Random forests,'' \textit{Mach. Learn.}, vol. 45, no. 1, pp. 5--32, 2001, doi: 10.1023/A:1010933404324.
+\bibitem{liu2008} F. T. Liu, K. M. Ting, and Z.-H. Zhou, ``Isolation forest,'' in \textit{Proc. 8th IEEE Int. Conf. Data Mining}, 2008, pp. 413--422, doi: 10.1109/ICDM.2008.17.
+\bibitem{chandola2009} V. Chandola, A. Banerjee, and V. Kumar, ``Anomaly detection: A survey,'' \textit{ACM Comput. Surv.}, vol. 41, no. 3, Art. no. 15, 2009.
+\bibitem{pedregosa2011} F. Pedregosa \textit{et al.}, ``Scikit-learn: Machine learning in Python,'' \textit{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{sommer2010} R. Sommer and V. Paxson, ``Outside the closed world: On using machine learning for network intrusion detection,'' in \textit{Proc. IEEE Symp. Security and Privacy}, 2010, pp. 305--316.
+\bibitem{axelsson2000} S. Axelsson, ``The base-rate fallacy and the difficulty of intrusion detection,'' \textit{ACM Trans. Inf. Syst. Secur.}, vol. 3, no. 3, pp. 186--205, 2000.
+\bibitem{arp2022} D. Arp \textit{et al.}, ``Dos and don'ts of machine learning in computer security,'' in \textit{Proc. 31st USENIX Security Symp.}, 2022, pp. 3971--3988.
+\bibitem{sharafaldin2018} I. Sharafaldin, A. H. Lashkari, and A. A. Ghorbani, ``Toward generating a new intrusion detection dataset and intrusion traffic characterization,'' in \textit{Proc. 4th Int. Conf. Information Systems Security and Privacy (ICISSP)}, 2018, pp. 108--116, doi: 10.5220/0006639801080116.
+\bibitem{cic2017} Canadian Institute for Cybersecurity, ``Intrusion detection evaluation dataset (CIC-IDS2017),'' Univ. New Brunswick, 2017. [Online]. Available: \url{https://www.unb.ca/cic/datasets/ids-2017.html}
+\bibitem{engelen2021} G. Engelen, V. Rimmer, and W. Joosen, ``Troubleshooting an intrusion detection dataset: The CICIDS2017 case study,'' in \textit{Proc. IEEE Security and Privacy Workshops (SPW)}, 2021, pp. 7--12. Corrected dataset: \url{https://intrusion-detection.distrinet-research.be/WTMC2021/tools_datasets.html}
+\bibitem{liu2022} L. Liu, G. Engelen, T. Lynar, D. Essam, and W. Joosen, ``Error prevalence in NIDS datasets: A case study on CIC-IDS-2017 and CSE-CIC-IDS-2018,'' in \textit{Proc. IEEE Conf. Communications and Network Security (CNS)}, 2022, pp. 254--262, doi: 10.1109/CNS56114.2022.9947235.
+\bibitem{lanvin2022} M. Lanvin, P.-F. Gimenez, Y. Han, F. Majorczyk, L. M\'e, and E. Totel, ``Errors in the CICIDS2017 dataset and the significant differences in detection performances it makes,'' in \textit{Proc. 17th Int. Conf. Risks and Security of Internet and Systems (CRiSIS)}, LNCS vol. 13857, 2022, pp. 18--33, doi: 10.1007/978-3-031-31108-6\_2.
+\end{thebibliography}
+
+\end{document}

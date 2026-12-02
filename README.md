@@ -4,7 +4,7 @@ Can a model trained only on normal network traffic detect an attack type it has 
 
 ## Review the results on GitHub
 
-Start with the [final report (PDF)](reports/CS3346A_Group31_Report.pdf). The [recall figure](results/forest_recall.png) shows which attack types each model detected, and the [comparison table](results/forest_comparison.csv) gives the values behind it. The group can also download the [editable Word report](reports/CS3346A_Group31_Report.docx). All of these files can be reviewed without installing Python.
+Start with the [final report (PDF)](reports/CS3346A_Group31_Report.pdf). The [recall figure](results/forest_recall.png) shows which attack types each model detected, and the [comparison table](results/forest_comparison.csv) gives the values behind it. The report is written in the IEEE conference LaTeX class, and its [source](reports/CS3346A_Group31_Report.tex) can be edited locally or uploaded to Overleaf together with the recall figure. All of these files can be reviewed without installing Python.
 
 ## Final submission
 
@@ -12,7 +12,7 @@ One member submits the IEEE conference paper as a PDF, the five-minute group vid
 
 | Deliverable | Where to find it |
 |---|---|
-| Paper | [IEEE conference PDF](reports/CS3346A_Group31_Report.pdf) and [editable manuscript](reports/CS3346A_Group31_Report.docx) |
+| Paper | [IEEE conference PDF](reports/CS3346A_Group31_Report.pdf) and its [LaTeX source](reports/CS3346A_Group31_Report.tex) |
 | Video | [Download the silent rehearsal MP4](presentation/CS3346A_Group31_Rehearsal.mp4) and [timed speaker notes](presentation/speaker_notes.md). The group records its narration and exports the final video with sound. The code and results demonstration begins at 3:00. |
 | Code | This repository contains the runners, tests and reference outputs. See [Run it yourself](#run-it-yourself) to reproduce the results and [Source distribution](#source-distribution) to build the ZIP. |
 
@@ -81,6 +81,22 @@ python verify_reproduction.py --rerun-dir results/replication
 ```
 
 Expect **39 matching runs per model**. The per-run CSVs include the thresholds, settings, detection counts and false-alarm counts. For the split rules and verification details, see the [evaluation protocol](docs/evaluation_protocol.md) and [fresh-checkout reproduction record](reports/repro_check.md).
+
+### Check the Thursday scan-like flows
+
+Most Random Forest false alarms fall on 71,154 Thursday flows that are labelled benign but look like a port scan from host 192.168.10.8. This command refits all 78 runs, keeps each frozen threshold, and writes the counts inside and outside that group to `results/thursday_scan_sensitivity.csv`. It stops with an error if any false-alarm total differs from the published runs.
+
+```bash
+python scan_sensitivity.py
+```
+
+### Rebuild the report PDF
+
+The report compiles with [Tectonic](https://tectonic-typesetting.github.io/), which downloads the IEEE class and fonts on first use.
+
+```bash
+tectonic --outdir reports reports/CS3346A_Group31_Report.tex
+```
 
 ### Run the tests
 
