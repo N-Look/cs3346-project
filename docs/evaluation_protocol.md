@@ -1,6 +1,6 @@
 # Evaluation protocol
 
-**Status: DRAFT, pending team sign-off.** Nothing below is final until the team approves it, including the open decisions at the end. Code: `src/evaluate.py`, tests: `tests/test_evaluate.py`.
+**Protocol used for the reported experiments.** The team decision sheet records proposed alternatives and has no recorded sign-off. The choices below describe the runs saved in `results/`. The split and metric implementations are in `src/splits.py` and `src/evaluate.py`.
 
 ## 1. Question and design
 
@@ -8,7 +8,7 @@ Can an Isolation Forest (IF) trained only on benign traffic detect attack types 
 
 We use **leave-one-attack-type-out**. For each attack type *h* in the set of evaluated types *H*:
 
-1. Hold out *h*, together with its "Attempted" variants, so neither model sees it in training or validation.
+1. Reserve all eligible flows of *h* for test. Exclude all Attempted flows and DoS Hulk from every partition.
 2. Train both models, calibrate each threshold on benign validation traffic, and freeze the thresholds.
 3. Score the test set once. Report detection on *h* and the false-positive rate (FPR) on benign test traffic.
 
@@ -16,11 +16,10 @@ Repeat for seeds 42, 43 and 44.
 
 ## 2. Partitions
 
-- **Train / validation / test** are split by day or by contiguous time block where possible, not by random row sampling, so that temporally adjacent near-duplicate flows don't leak across partitions. Split manifests are saved in `splits/`, and both models use the same manifests.
-- **Duplicates are removed across partitions.** A feature vector (after feature selection) that appears in an earlier partition is dropped from later ones. Identical vectors with conflicting labels are logged.
-- **Held-out type *h***: all its flows, including Attempted variants, are absent from train and validation. Its non-Attempted flows form the attack part of the test set. Attempted rows in test follow open decision 2.
-- **Benign test** is the benign traffic in the test time block(s), and it is the same for every *h* where the split allows.
-- **The test set is never used for any choice**: no features, hyperparameters, thresholds or early stopping.
+- Split eligible flows in chronological order within each day and label, approximately 60% train, 20% validation, and 20% test. Keep tied timestamps in the same day and label together. Move every eligible row of the held-out type to test.
+- Compare fingerprints of the 73 cleaned float32 inputs before imputation. Keep test rows and remove matching validation and training rows. Retain eligible validation rows and remove matching training rows. Keep repeated observations within each partition. This preserves the test distribution and makes training eligibility depend on the reserved feature vectors.
+- Both models score the same held-out attack rows and benign test rows. Only the reserved attack type counts toward test recall. The test data are used for split construction and final scoring. All learned medians come from eligible benign training rows. Hyperparameter ranking and threshold calibration use validation rows.
+- Hold out individual types, including rare ones, and retain the supplied benign labels. Related types can remain known, and the within-day design allows different labels to overlap in clock time.
 
 ## 3. What each model trains on
 
@@ -39,9 +38,9 @@ The scikit-learn `predict()` and `contamination` settings are **not** used to ma
 
 Implementation (`calibrate_threshold`): with *n* benign validation scores, at most *k* = ⌊target_fpr · *n*⌋ false positives are allowed, and τ is the (*n* − *k*)-th smallest score. Ties at τ can only lower the achieved FPR. We use this conservative quantile instead of `np.quantile`'s default linear interpolation, which can exceed the target (for example, 2/150 = 1.33%). With fewer than 1/target_fpr = 100 benign validation rows, *k* = 0, so the code warns.
 
-## 5. IF hyperparameter tuning
+## 5. Model selection
 
-IF hyperparameters are tuned only against **known (non-held-out) attack types present in validation**, together with benign validation rows. The held-out type *h* and all test rows are never used. Candidates are compared by their mean detection rate on the known validation attacks at the calibrated 1% threshold. Tuning is redone inside each fold, because the set of "known" types changes with *h*.
+Each model has three candidate settings. Rank them only against **known (non-held-out) attack types present in validation**, together with benign validation rows. Both models use the same tuning samples, capped at 20,000 benign flows and 2,000 per known attack type. Ties go to the first candidate. Recalibrate the selected model on all eligible benign validation flows. Candidates are compared by their unweighted mean detection rate on the known validation attacks at the calibrated 1% threshold. Tuning is redone inside each fold, because the set of "known" types changes with *h*.
 
 ## 6. Metrics
 
@@ -58,17 +57,10 @@ For held-out type *h*, model *m*, seed *s*, and frozen threshold τ:
 
 - Report percentages **and** raw counts (detected / total, false positives / benign total).
 - Include a per-type table: mean DR with min–max across the 3 seeds, for IF and RF, plus Δ per type. Then a macro row (mean, and min–max of the per-seed macro).
-- **Flag rare types as "uncertain"** when their test count is below the minimum (open decision 3). Keep them in the tables and in the macro average; don't drop them.
+- **Flag rare types as "uncertain"** when their test count is below 50. Keep them in the tables and in the macro average; don't drop them.
 - **Always report the actual test FPR**, even when it is above 1%. If any run exceeds 1%, we **do not claim success**, and we say so plainly.
 - Report Δ alongside the seed min–max. If the ranges overlap, describe the result as inconclusive rather than a win.
 
-## 8. Open decisions for team sign-off
+## 8. Reproducing these choices
 
-1. **Ports as features:** are `Src Port` / `Dst Port` allowed? They can let a model memorize attack-specific ports instead of learning behaviour. Proposal: drop `Src Port`, and discuss `Dst Port`.
-2. **Attempted labels:** in **test**, should Attempted flows of *h* be (a) excluded, (b) counted as attacks, or (c) reported separately? Also, are Attempted flows of **known** types in train labelled attack, or dropped? Proposal: (a) for the primary metric, (c) as a secondary.
-3. **Minimum test size per type:** below what count is a type "uncertain"? The code default of 50 is a placeholder. Should any type (e.g., Heartbleed, SQL Injection, Infiltration) be merged with a related type or excluded from *H*?
-4. **Which types form *H*,** and whether to group variants (e.g., the four DoS tools, or the three web attacks) into one held-out family to reduce leakage between closely related types.
-5. **Split boundaries:** the exact day/time blocks for train/validation/test, given that each attack type occurs on only one day. Decide how to guarantee benign validation and test data for every *h*.
-6. **What the seeds vary:** model `random_state` only, or also any subsampling? Proposal: fixed splits, and the seeds vary models and subsampling.
-7. **RF tuning:** use fixed defaults, or tune on known attacks in validation with the same rule as IF?
-8. **Preprocessing:** how to handle infinite/NaN feature values and identifier columns (Flow ID, IPs, Timestamp). Proposal: drop identifiers, and fit any scaling on train only.
+Both models use the same ordered features, benign training subsamples, and chronological partitions. Seeds 42, 43, and 44 vary model fitting and the capped training and tuning samples. Per-run outputs include the candidate scores and chosen settings. See the [model comparison](../reports/forest_comparison.md), [Isolation Forest methods](../reports/iforest_notes.md), and [team decision sheet](team_decisions.md).
