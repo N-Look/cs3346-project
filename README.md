@@ -3,6 +3,16 @@
 Isolation Forest (benign-only) vs. Random Forest baseline on held-out CICIDS2017 attack types,
 compared at a validation-calibrated 1% false-positive target.
 
+## Final report and technical artifact
+
+The [final report (PDF)](reports/CS3346A_Group31_Report.pdf) and
+[editable Word version](reports/CS3346A_Group31_Report.docx) include the methods,
+per-type results, limitations, reproducibility appendix, team contributions and
+AI-use statement. The [reproduction record](reports/repro_check.md) describes
+the fresh-checkout checks. The runnable technical artifact is this repository
+with the published reference results. Obtain the raw inputs through the
+[data manifest](data/MANIFEST.md).
+
 ## Setup
 ```bash
 uv venv --python 3.12 .venv
@@ -64,19 +74,24 @@ run, including the specified subset when checking a pilot.
   [Isolation Forest methods](reports/iforest_notes.md) and
   [comparison report](reports/forest_comparison.md).
 
-## Share with the group
+## Source distribution
 
-Commit the two model runners, comparison script, `src/`, `tests/`, `docs/`,
-`reports/`, the final comparison files in `results/`, `requirements.txt`,
-`data/MANIFEST.md`, `AI_USE_LOG.md`, `.gitignore` and this README. Keep
-`.venv/`, downloaded data, converted and cleaned Parquet files, CSV previews,
-and generated split manifests local. Each model computes the features and splits it needs from the source CSVs.
+To create the submission archive from a committed checkout, run:
+
+```bash
+git archive --format=zip --prefix=CS3346A-Group31/ \
+  --output=../CS3346A_Group31_Artifact.zip HEAD
+```
+
+The archive includes the report, source, tests, data manifest, AI-use statement
+and published results. Downloaded data, local environments and generated split
+manifests stay outside the archive.
 
 ## Layout
 
 - `src/` holds the loader, preprocessing, split builder, model and shared metrics.
 - `tests/` covers data loading, split safeguards and evaluation.
-- `docs/` holds the team's draft protocol, decision sheet, and original work plan.
+- `docs/` holds the implemented protocol, draft team decision sheet, and original work plan.
 - `reports/` holds the data audit and experiment write-up.
 - `AGENTS.md` and `AI_USE_LOG.md` give AI collaborators the current project context
   and record AI-assisted work.

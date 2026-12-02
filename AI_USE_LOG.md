@@ -2,7 +2,7 @@
 
 Required by the CS3346A outline (Section 5). Each entry gives the tool, date, purpose, material influenced and how it was verified.
 
-| Date | Tool | Purpose | Material influenced | Verification by Nicholas |
+| Date | Tool | Purpose | Material influenced | Verification and reviewer |
 |------|------|---------|---------------------|--------------------------|
 | 2026-11-20 | Claude Code (Claude Opus 5.5) | Set up project folder layout and pinned Python environment | `.gitignore`, `README.md`, `requirements.txt` | Ran the import check in the venv |
 | 2026-11-20 | Claude Code (Claude Opus 5.5) | Drafted evaluation protocol and shared metric code (threshold calibration at 1% benign-validation FPR, detection/FPR, per-type and macro summaries, IF-vs-RF comparison) with unit tests | `docs/evaluation_protocol.md`, `src/__init__.py`, `src/evaluate.py`, `tests/test_evaluate.py` | Pending: review protocol with team; read code and run `.venv/bin/python -m pytest` |
@@ -16,3 +16,4 @@ Required by the CS3346A outline (Section 5). Each entry gives the tool, date, pu
 | 2026-12-02 | OpenAI Codex | Reconciled the written evaluation protocol with the implemented fold and duplicate rules. | `docs/evaluation_protocol.md` | Codex checked the split, training and tuning code, read the proposal and ran all 66 existing tests. Group review is pending. |
 | 2026-12-02 | OpenAI Codex | Added a command to compare fresh runs against the published results by model, holdout and seed. | `verify_reproduction.py`, README and ignore rules | Codex checked the five raw CSVs and distribution archive against the recorded SHA-256 values and exercised the verifier with matching and deliberately altered output. |
 | 2026-12-02 | OpenAI Codex | Measured the Random Forest Bot pilot’s validation and test false alarms by capture day after freezing the threshold. | `run_iforest.py`, `results/random_forest_bot_seed42_benign_by_day.csv`, comparison report, reproduction verifier | Codex repeated the seed-42 fold, checked that day counts summed to the original rates, verified tie handling, and ran the 66 tests. |
+| 2026-12-02 | Claude Code (Opus), OpenAI Codex and GPT-6.2 Astra | Drafted and reviewed the final report against the proposal, rubric and implemented experiment. Astra prepared the independent Opus review prompt. Nicholas confirmed the division of labour. | Final Word/PDF report, contributions and AI-use appendix, README, reproduction record | Codex checked sources, recomputed results from counts, checked split manifests, and inspected the rendered pages. Group review of the final report is pending. |
