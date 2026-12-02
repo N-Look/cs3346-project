@@ -6,6 +6,20 @@ Can a model trained only on normal network traffic detect an attack type it has 
 
 Start with the [final report (PDF)](reports/CS3346A_Group31_Report.pdf). The [recall figure](results/forest_recall.png) shows which attack types each model detected, and the [comparison table](results/forest_comparison.csv) gives the values behind it. The group can also download the [editable Word report](reports/CS3346A_Group31_Report.docx). All of these files can be reviewed without installing Python.
 
+## Final submission
+
+One member submits the IEEE conference paper as a PDF, the five-minute group video, and the reproducible code. For a five-member group, the project page requires at least five pages of report content plus one or two pages of references.
+
+| Deliverable | Where to find it |
+|---|---|
+| Paper | [IEEE conference PDF](reports/CS3346A_Group31_Report.pdf) and [editable manuscript](reports/CS3346A_Group31_Report.docx) |
+| Video | [Download the silent rehearsal MP4](presentation/CS3346A_Group31_Rehearsal.mp4) and [timed speaker notes](presentation/speaker_notes.md). The group records its narration and exports the final video with sound. The code and results demonstration begins at 3:00. |
+| Code | This repository contains the runners, tests and reference outputs. See [Run it yourself](#run-it-yourself) to reproduce the results and [Source distribution](#source-distribution) to build the ZIP. |
+
+The course outline lists **December 7, 2026 at 11:55 p.m. Eastern** as the stated deadline and **December 9 at 11:55 p.m. Eastern** as the firm cutoff after the automatic 48-hour no-penalty period. The project page gives December 9 at 23:55 for the report and video.
+
+Each member must contribute to every milestone, attend at least half the weekly team meetings, and earn at least 40% on the team peer evaluation. The project page cites edit, commit and issue history on GitLab as evidence. This review copy is hosted on GitHub. Members should retain their actual participation records and verify the accepted repository location for submission.
+
 ## How the experiment works
 
 1. **Read and clean the flows.** Each runner reads five daily CSVs. It removes identifiers such as IP addresses, keeps the same 73 numeric features for both models, and fills missing values using medians learned from benign training flows.
