@@ -20,6 +20,23 @@ comparison command also regenerated the pilot table and figure.
 | Isolation Forest | 21 | 2,841 | 2.85% | 0.86% |
 | Random Forest | 0 | 11,949 | 0.00% | 3.62% |
 
+## All 78 runs
+
+Starting from the five raw CSVs, the default Isolation Forest and Random
+Forest commands each completed 13 holdouts × 3 seeds. The verifier matched
+every saved per-run field other than elapsed time, including exact detected
+and false-positive counts and the 73 ordered features for each model. The
+two 14-row model summaries and the 14-row paired table matched the references
+at absolute tolerance 1e-12. The regenerated 1710 × 1134 recall plot had
+identical RGB pixels to the supplied figure.
+
+| Full rerun | Isolation Forest | Random Forest |
+|---|---:|---:|
+| Matching reference runs | 39/39 | 39/39 |
+| Mean macro recall | 26.77% | 49.53% |
+| Highest observed benign test FPR | 0.97% | 3.84% |
+| Runs within 1% on benign test flows | 39/39 | 0/39 |
+
 ## Inputs, splits and calculations
 
 All 13 regenerated manifests matched the saved row IDs and partition assignments
