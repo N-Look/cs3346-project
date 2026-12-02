@@ -39,7 +39,16 @@ run's CSVs stay available:
 .venv/bin/python run_random_forest.py --holdout Bot --seed 42 \
   --output-dir results/pilot --split-dir splits/pilot
 .venv/bin/python compare_forests.py --results-dir results/pilot
+.venv/bin/python verify_reproduction.py --rerun-dir results/pilot --holdout Bot --seed 42
 ```
+
+For a full reproducibility check, keep the supplied results as the reference.
+Run both model commands with `--output-dir results/replication --split-dir splits/replication`,
+then run `.venv/bin/python compare_forests.py --results-dir results/replication` and
+`.venv/bin/python verify_reproduction.py --rerun-dir results/replication`.
+The verifier pairs runs by model, held-out label and seed, and checks the ordered
+features and all recorded fields except elapsed time. It requires every expected
+run, including the specified subset when checking a pilot.
 
 - `results/iforest_results.csv` has recall, test and validation false-positive
   rates, raw counts, thresholds, candidate settings, and timing per run.

@@ -8,3 +8,4 @@ data/processed/
 data/cleaned/
 splits/**/*.parquet
 results/pilot/
+results/replication/
