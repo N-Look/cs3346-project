@@ -1,78 +1,80 @@
 # Detecting Unseen Network Attacks Using Anomaly Detection (CS3346A, Group 31)
 
-Isolation Forest (benign-only) vs. Random Forest baseline on held-out CICIDS2017 attack types,
-compared at a validation-calibrated 1% false-positive target.
+Can a model trained only on normal network traffic detect an attack type it has never seen? We tested two models on corrected CICIDS2017 network flows. Across 13 held-out attack types and three seeds, Random Forest detected **49.53%** of attack flows on average across types. Isolation Forest detected **26.77%**. Isolation Forest stayed below the 1% test false-alarm cap in all 39 runs. Random Forest exceeded it in all 39.
 
-## Final report and technical artifact
+## Review the results on GitHub
 
-The [final report (PDF)](reports/CS3346A_Group31_Report.pdf) and
-[editable Word version](reports/CS3346A_Group31_Report.docx) include the methods,
-per-type results, limitations, reproducibility appendix, team contributions and
-AI-use statement. The [reproduction record](reports/repro_check.md) describes
-the fresh-checkout checks. The runnable technical artifact is this repository
-with the published reference results. Obtain the raw inputs through the
-[data manifest](data/MANIFEST.md).
+Start with the [final report (PDF)](reports/CS3346A_Group31_Report.pdf). The [recall figure](results/forest_recall.png) shows which attack types each model detected, and the [comparison table](results/forest_comparison.csv) gives the values behind it. The group can also download the [editable Word report](reports/CS3346A_Group31_Report.docx). All of these files can be reviewed without installing Python.
 
-## Setup
+## How the experiment works
+
+1. **Read and clean the flows.** Each runner reads five daily CSVs. It removes identifiers such as IP addresses, keeps the same 73 numeric features for both models, and fills missing values using medians learned from benign training flows.
+2. **Hold out one attack type.** For example, in the Bot experiment, all eligible Bot flows are reserved for testing. Isolation Forest learns from benign training traffic. Random Forest also learns from the other known attack types.
+3. **Set the alarm threshold.** The runners select model settings using validation data and choose a threshold that flags at most 1% of benign validation flows. They freeze that threshold before testing.
+4. **Count detections and false alarms.** Both models score the same held-out attack flows and the same 330,516 benign test flows. Recall measures the fraction of held-out attacks detected. The test false-positive rate measures the fraction of benign test flows flagged. It can exceed the validation target.
+
+## Run it yourself
+
+### 1. Get the code and Python environment
+
+These commands use a macOS or Linux shell with Git and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed. For a fresh checkout, clone the review branch. If you already have a copy, open a terminal in the directory containing `run_iforest.py` and start at `uv venv`.
+
 ```bash
+git clone --branch nicholas/final-report https://github.com/N-Look/cs3346-project.git
+cd cs3346-project
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python -m pytest
+source .venv/bin/activate
 ```
-Raw data goes in `data/raw/` (not tracked by Git). See `data/MANIFEST.md` for sources and checksums.
 
-## Run both models
+In a later terminal session, enter the repository and run `source .venv/bin/activate` again.
 
-Put the five corrected day CSVs under `data/raw/wtmc2021/`, with the names in
-[the data manifest](data/MANIFEST.md). Run from this directory:
+### 2. Download the dataset once
+
+The model scripts read local files. On a fresh checkout, run the following commands from the repository root to download the corrected dataset and extract its five weekday CSVs. If you already have `Monday-WorkingHours.csv` through `Friday-WorkingHours.csv` in `data/raw/wtmc2021/`, skip to the pilot.
 
 ```bash
-.venv/bin/python run_iforest.py
-.venv/bin/python run_random_forest.py
-.venv/bin/python compare_forests.py
+mkdir -p data/raw/wtmc2021
+curl --fail --location --output data/raw/dataset.zip \
+  https://intrusion-detection.distrinet-research.be/WTMC2021/Dataset/dataset.zip
+unzip -n data/raw/dataset.zip -d data/raw/wtmc2021
 ```
 
-Each model reads the original daily CSVs, selects the 73 features, and cleans
-invalid measurements in memory. It preserves source row order and fills
-missing values using medians from each fold's benign training rows.
-Both runners generate their splits from the input and use seeds 42, 43,
-and 44. Random Forest checks the saved split when one is present.
-The comparison command checks that feature lists, holdouts,
-seeds, and test counts match before generating the table and figure.
+The archive is about 334 MB and the extracted CSVs total about 1.15 GB. The runners clean the CSVs in memory and build their own splits. File sizes and SHA-256 checksums are in the [data manifest](data/MANIFEST.md).
 
-For a quick comparison, write both pilot runs to separate folders so the full
-run's CSVs stay available:
+### 3. Run a single experiment
+
+This pilot holds out Bot, uses seed 42, and writes its outputs to `results/pilot/`.
 
 ```bash
-.venv/bin/python run_iforest.py --holdout Bot --seed 42 \
-  --output-dir results/pilot --split-dir splits/pilot
-.venv/bin/python run_random_forest.py --holdout Bot --seed 42 \
-  --output-dir results/pilot --split-dir splits/pilot
-.venv/bin/python compare_forests.py --results-dir results/pilot
-.venv/bin/python verify_reproduction.py --rerun-dir results/pilot --holdout Bot --seed 42
+python run_iforest.py --holdout Bot --seed 42 --output-dir results/pilot --split-dir splits/pilot
+python run_random_forest.py --holdout Bot --seed 42 --output-dir results/pilot --split-dir splits/pilot
+python compare_forests.py --results-dir results/pilot
+python verify_reproduction.py --rerun-dir results/pilot --holdout Bot --seed 42
 ```
 
-For a full reproducibility check, keep the supplied results as the reference.
-Run both model commands with `--output-dir results/replication --split-dir splits/replication`,
-then run `.venv/bin/python compare_forests.py --results-dir results/replication` and
-`.venv/bin/python verify_reproduction.py --rerun-dir results/replication`.
-The verifier pairs runs by model, held-out label and seed, and checks the ordered
-features and all recorded fields except elapsed time. It requires every expected
-run, including the specified subset when checking a pilot.
+The verifier should report one matching run and 73 ordered features for each model. Of the 738 Bot flows, Isolation Forest detected 21 and Random Forest detected 0. On the same benign test traffic, they raised 2,841 and 11,949 false alarms, respectively. Open `results/pilot/forest_recall.png` for the plot or `results/pilot/forest_comparison.csv` for the numbers.
 
-- `results/iforest_results.csv` has recall, test and validation false-positive
-  rates, raw counts, thresholds, candidate settings, and timing per run.
-- `results/iforest_summary.csv` gives per-type and unweighted macro results.
-- `results/random_forest_results.csv` and `results/random_forest_summary.csv`
-  give the baseline's per-run and summary metrics. Each model also writes its
-  feature list in column order.
-- `results/forest_comparison.csv` pairs the metrics, and
-  `results/forest_recall.png` plots held-out recall with the range over seeds.
-- `splits/iforest/` contains generated per-type Parquet manifests. Each
-  `row_id` indexes the concatenated daily records from Monday to Friday,
-  preserving each file's row order. See the
-  [Isolation Forest methods](reports/iforest_notes.md) and
-  [comparison report](reports/forest_comparison.md).
+### 4. Reproduce the full report
+
+Leave out the pilot’s holdout and seed options to evaluate all 13 attack types at seeds 42, 43 and 44. These commands write to a separate directory and compare your results with the committed reference.
+
+```bash
+python run_iforest.py --output-dir results/replication --split-dir splits/replication
+python run_random_forest.py --output-dir results/replication --split-dir splits/replication
+python compare_forests.py --results-dir results/replication
+python verify_reproduction.py --rerun-dir results/replication
+```
+
+Expect **39 matching runs per model**. The per-run CSVs include the thresholds, settings, detection counts and false-alarm counts. For the split rules and verification details, see the [evaluation protocol](docs/evaluation_protocol.md) and [fresh-checkout reproduction record](reports/repro_check.md).
+
+### Run the tests
+
+```bash
+python -m pytest -q
+```
+
+Six tests compare the raw inputs with converted Parquet files. To exercise all 66 tests on a fresh checkout, run `python -m src.load_data` after extracting the CSVs, then rerun pytest.
 
 ## Source distribution
 
